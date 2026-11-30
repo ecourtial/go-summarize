@@ -1,0 +1,52 @@
+{
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "filesystem": {
+      "denyRead": [
+        "~/",
+        "./.env",
+        "./.env.*",
+        "./secrets",
+        "./mobile/.env",
+        "./server/.env.*",
+        "./secrets"
+      ],
+      "allowRead": [
+        "."
+      ],
+      "denyWrite": [
+        "~/",
+        "./.claude",
+        "./.env",
+        "./.env.*",
+        "./mobile/.env",
+        "./server/.env.*",
+        "./secrets"
+      ]
+    }
+  },
+  "permissions": {
+    "defaultMode": "default",
+    "additionalDirectories": [],
+    "disableBypassPermissionsMode": "disable",
+    "deny": [
+        "Read(**/.env)",
+        "Read(**/.env.*)",
+        "Edit(**/.env)",
+        "Edit(**/.env.*)",
+        "Read(**/mobile/.env)",
+        "Read(**/mobile/.env.*)",
+        "Edit(**/mobile/.env)",
+        "Edit(**/mobile/.env.*)",
+        "Read(**/server/.env)",
+        "Read(**/server/.env.*)",
+        "Edit(**/server/.env)",
+        "Edit(**/server/.env.*)",
+        "Read(**/secrets/**)",
+        "Edit(**/secrets/**)",
+        "Edit(.claude/**)"
+      ]
+  }
+}
