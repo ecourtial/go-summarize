@@ -9,6 +9,7 @@ use App\Repository\FeedRepository;
 use App\Repository\PageRepository;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -85,5 +86,44 @@ XML;
 
         static::assertNotNull($pagesRepository->findOneBy(['url' => $url1]));
         static::assertNotNull($pagesRepository->findOneBy(['url' => $url2]));
+    }
+
+    public function testExecuteWithFeedIdOnlyFetchesThatFeed(): void
+    {
+        self::bootKernel();
+        $application = new Application(self::$kernel);
+
+        // A single mocked response: a second HTTP call would make MockHttpClient throw.
+        $requestedUrls = [];
+        $mock = new MockHttpClient(function (string $method, string $url) use (&$requestedUrls): MockResponse {
+            $requestedUrls[] = $url;
+
+            return new MockResponse(
+                '<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>T</title></channel></rss>',
+                ['http_code' => 200, 'response_headers' => ['content-type' => 'application/xml']]
+            );
+        });
+        static::getContainer()->set(HttpClientInterface::class, $mock);
+
+        // Fixture feeds were all fetched in the past, so without a feed id both would be fetched.
+        $command = $application->find('app:feed:ingest');
+        $commandTester = new CommandTester($command);
+        $commandTester->execute(['feedId' => '1']);
+        $commandTester->assertCommandIsSuccessful();
+
+        static::assertSame(['https://www.dynamic-mess.com/rss.xml'], $requestedUrls);
+    }
+
+    public function testExecuteWithInvalidFeedId(): void
+    {
+        self::bootKernel();
+        $application = new Application(self::$kernel);
+
+        $command = $application->find('app:feed:ingest');
+        $commandTester = new CommandTester($command);
+        $statusCode = $commandTester->execute(['feedId' => 'abc']);
+
+        static::assertSame(Command::INVALID, $statusCode);
+        static::assertStringContainsString('The feed id must be a positive integer.', $commandTester->getDisplay());
     }
 }

@@ -1,32 +1,27 @@
-.PHONY: start stop php nginx mysql test linter stan lines audit dump-migration generate-migration install
+.PHONY: help install run run-ios test linter audit
 
-DOCKER_COMPOSE_EXEC = docker compose exec
-
-## —— 🎶 The go-summarize server Makefile 🎶 ——————————————————————————————————————————
+## —— 🎶 The go-summarize mobile Makefile 🎶 ——————————————————————————————————————————
 help: ## Outputs this help screen.
 	@grep -E '(^[a-zA-Z0-9_-]+:.*?##.*$$)|(^##)' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}{printf "\033[32m%-30s\033[0m %s\n", $$1, $$2}' | sed -e 's/\[32m##/[33m/'
 
 ## —— Environment 🚀 —————————————————————————————————————————————————————————————————
-start: ## Starts the stack
-	docker compose up -d
-#&&\
-#${DOCKER_COMPOSE_EXEC} php bash -c 'composer install'
+install: ## Install dependencies and the NativePHP native project (run once)
+	composer install \
+	&& php artisan native:install
 
-stop: ## Stops the stack
-	docker compose stop
+run: ## Launch the app (e.g. on a simulator) with hot reload
+	php artisan native:run --watch
 
-php: ## Access to the PHP container
-	${DOCKER_COMPOSE_EXEC} php bash
+run-ios: ## Build and deploy the app on an iOS device
+	php artisan native:run ios
+
+## —— Tests ✅✨ —————————————————————————————————————————————————————————————————
+test: ## Run the PHPUnit tests
+	composer test
 
 ## —— Coding standards/lints/tools ✨ ————————————————————————————————————————————————
-linter: ## Run PHPCsFixer in fix mode
-	${DOCKER_COMPOSE_EXEC} php bash -c 'vendor/bin/php-cs-fixer fix'
-
-stan: ## Run PHPStan and generate the baseline
-	${DOCKER_COMPOSE_EXEC} php bash -c 'APP_ENV=test bin/console cache:warmup && vendor/bin/phpstan clear-result-cache && php vendor/bin/phpstan analyse --memory-limit=-1 --generate-baseline'
-
-lines: ## Display data about the code
-	${DOCKER_COMPOSE_EXEC} php bash -c 'vendor/bin/lines measure src'
+linter: ## Run Laravel Pint in fix mode
+	vendor/bin/pint
 
 audit: ## Launch composer audit
-	${DOCKER_COMPOSE_EXEC} php bash -c 'composer audit'
+	composer audit

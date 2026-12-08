@@ -27,7 +27,7 @@ mysql: ## Access to the MySQL server
 test: ## Run all PHPUnit tests and generate the report
 	make reset_test_db && \
 	${DOCKER_COMPOSE_EXEC} php bash -c 'composer install' \
-	${DOCKER_COMPOSE_EXEC} php bash -c 'bin/console cache:clear --env=test' \
+	&& ${DOCKER_COMPOSE_EXEC} php bash -c 'bin/console cache:clear --env=test' \
 	&& ${DOCKER_COMPOSE_EXEC} php bash -c 'XDEBUG_MODE=coverage vendor/bin/phpunit --coverage-html phpunit-report --display-phpunit-deprecations'
 
 

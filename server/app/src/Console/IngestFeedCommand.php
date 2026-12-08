@@ -37,9 +37,17 @@ final class IngestFeedCommand extends Command
     {
         $this->feedLogger->info('Starting command to ingest feeds.', []);
 
-        $feedId = $input->getArgument(self::FEED_ID_PARAM);
-        if (!is_int($feedId)) {
-            $feedId = null;
+        // Console arguments are always strings: validate and cast explicitly.
+        $feedIdArgument = $input->getArgument(self::FEED_ID_PARAM);
+        $feedId = null;
+        if (null !== $feedIdArgument) {
+            if (!is_string($feedIdArgument) || !ctype_digit($feedIdArgument)) {
+                $output->writeln('<error>The feed id must be a positive integer.</error>');
+
+                return Command::INVALID;
+            }
+
+            $feedId = (int) $feedIdArgument;
         }
 
         $force = $input->getOption(self::FORCE_OPTION);

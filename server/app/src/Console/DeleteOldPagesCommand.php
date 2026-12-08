@@ -11,7 +11,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
-#[AsCommand(name: 'app:delete-old-pages', description: 'Delete outdated API tokens.')]
+#[AsCommand(name: 'app:delete-old-pages', description: 'Delete old pages.')]
 #[AsCronTask('0 5 * * *')] // Every day at five AM.
 class DeleteOldPagesCommand extends Command
 {
