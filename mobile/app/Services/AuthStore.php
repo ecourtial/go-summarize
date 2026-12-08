@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -6,6 +7,7 @@ namespace App\Services;
 class AuthStore
 {
     private const string SERVER_URL_STORAGE_KEY = 'serverUrl';
+
     private const string SERVER_USER_TOKEN_STORAGE_KEY = 'userToken';
 
     private string $path;
@@ -18,7 +20,7 @@ class AuthStore
 
     public function isLoggedIn(): bool
     {
-        return ($this->getServerUrl() && $this->getToken());
+        return $this->getServerUrl() && $this->getToken();
     }
 
     public function getServerUrl(): ?string
@@ -39,7 +41,7 @@ class AuthStore
         ];
 
         $dir = dirname($this->path);
-        if (!is_dir($dir)) {
+        if (! is_dir($dir)) {
             @mkdir($dir, 0775, true);
         }
 
@@ -55,7 +57,7 @@ class AuthStore
 
     private function read(): array
     {
-        if (!is_file($this->path)) {
+        if (! is_file($this->path)) {
             return [];
         }
 

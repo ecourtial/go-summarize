@@ -11,9 +11,13 @@ declare(strict_types=1);
 
         {{-- Top bar --}}
         <div class="topbar">
-            <div class="title">Review zone</div>
+            <div class="title">
+                Review zone
+                {{-- Filled by the JS while actions are being sent in the background. --}}
+                <span class="saving" id="savingIndicator" hidden></span>
+            </div>
 
-            <form method="POST" action="{{ route('logout') }}">
+            <form method="POST" action="{{ route('logout') }}" onsubmit="return confirmLogout()">
                 @csrf
                 <button type="submit" class="link">Log out</button>
             </form>
@@ -28,116 +32,293 @@ declare(strict_types=1);
             <div class="alert">{{ $error }}</div>
         @endif
 
-        {{-- Empty state --}}
-        @if (empty($items))
-            <div class="empty">
-                <div class="empty-title">No pending pages</div>
-                <div class="empty-sub">
-                    There is nothing to review right now.
-                </div>
+        {{-- Review cards (also refilled by the JS through GET /review/cards). --}}
+        <div class="cards" id="cards">
+            @foreach ($items as $item)
+                @include('partials.review-card', ['item' => $item])
+            @endforeach
+        </div>
 
-                <a href="{{ route('review') }}" class="btn secondary" onclick="return lockRefresh(this)">
-                    Refresh
-                </a>
+        {{-- Empty state: shown by the JS whenever there is no card left. --}}
+        <div class="empty" id="emptyState" @if (!empty($items)) hidden @endif>
+            <div class="empty-title">No pending pages</div>
+            <div class="empty-sub">
+                There is nothing to review right now.
             </div>
 
-        {{-- Review cards: each card has its own forms, bound to its own page id. --}}
-        @else
-            @foreach ($items as $item)
-                <div class="card" data-page-id="{{ $item->id }}">
-                    <div class="meta">
-                        <div class="pill">{{ $item->feedName }}</div>
-                        <div class="id">{{ $item->publishedAt->format('Y-m-d') }} (#{{ $item->id }})</div>
-                    </div>
-
-                    {{-- The title is the link to the article (saves a line per card). --}}
-                    <a
-                        href="{{ $item->url }}"
-                        target="_blank"
-                        rel="noreferrer"
-                        class="label"
-                    >
-                        {!! $item->title !!} ↗
-                    </a>
-
-                    <div class="description">
-                        {!! $item->description !!}
-                    </div>
-
-                    {{-- Actions --}}
-                    <div class="actions">
-                        <form onsubmit="lockActions(this)" method="POST" action="{{ route('review.discard') }}" class="action">
-                            @csrf
-                            <input type="hidden" name="id" value="{{ $item->id }}">
-                            <button type="submit" class="btn secondary">
-                                ❌ Discard
-                            </button>
-                        </form>
-
-                        <form onsubmit="lockActions(this)" method="POST" action="{{ route('review.manual') }}" class="action">
-                            @csrf
-                            <input type="hidden" name="id" value="{{ $item->id }}">
-                            <button type="submit" class="btn secondary">
-                                👀 To read
-                            </button>
-                        </form>
-
-                        <form onsubmit="lockActions(this)" method="POST" action="{{ route('review.to-summarize') }}" class="action">
-                            @csrf
-                            <input type="hidden" name="id" value="{{ $item->id }}">
-                            <button type="submit" class="btn secondary">
-                                ✅️ Well...
-                            </button>
-                        </form>
-                    </div>
-                </div>
-            @endforeach
-        @endif
+            <button type="button" class="btn secondary" id="refreshButton">
+                Refresh
+            </button>
+        </div>
     </div>
+
+    {{-- Warnings about failed background actions, at the bottom of the screen. --}}
+    <div class="toasts" id="toasts" aria-live="polite"></div>
 
     {{-- JS --}}
     <script>
-        /**
-         * Called when one action form is submitted.
-         * - The card that owns the form shows a spinner on its buttons.
-         * - Every action button (both cards) is disabled: the submit reloads the screen,
-         *   and a second tap meanwhile would start a concurrent request.
+        /*
+         * Review queue.
+         *
+         * Tapping an action removes the card at once and queues the action. The queue sends
+         * the actions one at a time, in the background (fetch), to POST /review/pages/{id}/status,
+         * which forwards them to the backend. The screen never reloads, so the user can keep going.
+         *
+         * When fewer than MAX_CARDS cards are shown, new ones are fetched from GET /review/cards,
+         * excluding the pages on screen and those still queued (the backend still sees them as PENDING).
+         *
+         * If an action fails, a warning is shown at the bottom, and the page is no longer
+         * excluded: it will come back on screen with a later refill.
          */
-        function lockActions(form) {
-            document.querySelectorAll('.card .actions button').forEach(function (button) {
-                button.disabled = true;
-            });
+        const MAX_CARDS = @json($maxCards);
+        const CSRF_TOKEN = @json(csrf_token());
+        // Relative URLs: always the same origin as the screen, whatever host the app webview uses.
+        const CARDS_URL = @json(route('review.cards', [], false));
+        const STATUS_URL = (id) => '/review/pages/' + encodeURIComponent(id) + '/status';
+        const TOAST_DURATION_MS = 6000;
 
-            form.closest('.card').querySelectorAll('.actions button').forEach(function (button) {
-                button.textContent = '⏳';
-            });
+        const cardsElement = document.getElementById('cards');
+        const emptyStateElement = document.getElementById('emptyState');
+        const refreshButton = document.getElementById('refreshButton');
+        const savingIndicator = document.getElementById('savingIndicator');
+        const toastsElement = document.getElementById('toasts');
+
+        const queue = [];            // Actions not sent yet or being sent: {id, status, label, title}.
+        const queuedIds = new Set(); // Their page ids.
+        let processingQueue = false;
+        let refilling = false;
+        let refillRequestedMeanwhile = false;
+
+        function displayedCards() {
+            return Array.from(cardsElement.querySelectorAll('.card'));
         }
 
-        /**
-         * Called when the empty-state "Refresh" link is tapped.
-         * A link can't be disabled: the first tap navigates and marks it locked,
-         * any later tap is cancelled (returning false prevents the navigation).
-         */
-        function lockRefresh(link) {
-            if (link.classList.contains('locked')) {
-                return false;
+        function cardTitle(card) {
+            return card.querySelector('.label').textContent.replace('↗', '').trim();
+        }
+
+        // Tap on an action button: remove the card, queue the action, refill the screen.
+        cardsElement.addEventListener('click', function (event) {
+            const button = event.target.closest('button[data-status]');
+            if (!button) {
+                return;
             }
 
-            link.classList.add('locked');
-            link.setAttribute('aria-disabled', 'true');
-            link.textContent = '⏳';
+            const card = button.closest('.card');
+            const id = card.dataset.pageId;
 
-            return true;
+            queue.push({id: id, status: button.dataset.status, label: button.dataset.label, title: cardTitle(card)});
+            queuedIds.add(id);
+            card.remove();
+
+            updateScreen();
+            processQueue();
+            refill();
+        });
+
+        refreshButton.addEventListener('click', function () {
+            refill();
+        });
+
+        async function processQueue() {
+            if (processingQueue) {
+                return;
+            }
+
+            processingQueue = true;
+
+            while (queue.length > 0) {
+                const action = queue[0];
+
+                try {
+                    const response = await fetch(STATUS_URL(action.id), {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': CSRF_TOKEN,
+                        },
+                        body: JSON.stringify({status: action.status}),
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(await errorMessage(response));
+                    }
+                } catch (error) {
+                    showToast('⚠️ “' + action.title + '” was not marked as ' + action.label + ': ' + error.message);
+                } finally {
+                    queue.shift();
+                    queuedIds.delete(action.id); // On failure, the page can come back on screen.
+                    updateScreen();
+                }
+
+                refill();
+            }
+
+            processingQueue = false;
         }
+
+        async function refill() {
+            const missing = MAX_CARDS - displayedCards().length;
+            if (missing <= 0) {
+                return;
+            }
+
+            // One refill at a time; run another one afterwards if asked meanwhile.
+            if (refilling) {
+                refillRequestedMeanwhile = true;
+                return;
+            }
+
+            refilling = true;
+            updateScreen();
+
+            try {
+                const params = new URLSearchParams({limit: String(missing)});
+                displayedCards().map((card) => card.dataset.pageId)
+                    .concat(Array.from(queuedIds))
+                    .forEach((id) => params.append('exclude[]', id));
+
+                const response = await fetch(CARDS_URL + '?' + params.toString(), {
+                    headers: {'Accept': 'application/json'},
+                });
+
+                if (!response.ok) {
+                    throw new Error(await errorMessage(response));
+                }
+
+                const template = document.createElement('template');
+                template.innerHTML = (await response.json()).html;
+
+                // The screen may have changed during the request: re-check before adding each card.
+                template.content.querySelectorAll('.card').forEach(function (card) {
+                    const id = card.dataset.pageId;
+                    const alreadyThere = cardsElement.querySelector('.card[data-page-id="' + CSS.escape(id) + '"]');
+
+                    if (displayedCards().length < MAX_CARDS && !queuedIds.has(id) && !alreadyThere) {
+                        cardsElement.appendChild(card);
+                    }
+                });
+            } catch (error) {
+                showToast('⚠️ Could not load more pages: ' + error.message);
+            } finally {
+                refilling = false;
+                updateScreen();
+
+                if (refillRequestedMeanwhile) {
+                    refillRequestedMeanwhile = false;
+                    refill();
+                }
+            }
+        }
+
+        async function errorMessage(response) {
+            if (419 === response.status) {
+                return 'the screen expired, please log out and in again.';
+            }
+
+            try {
+                const data = await response.json();
+                if (data && data.message) {
+                    return data.message;
+                }
+            } catch (ignored) {
+                // Not JSON.
+            }
+
+            return 'error ' + response.status + '.';
+        }
+
+        function updateScreen() {
+            const hasCards = displayedCards().length > 0;
+
+            emptyStateElement.hidden = hasCards;
+
+            // The Refresh button stays locked while new cards are being loaded.
+            refreshButton.disabled = refilling;
+            refreshButton.textContent = refilling ? '⏳' : 'Refresh';
+
+            savingIndicator.hidden = 0 === queue.length;
+            savingIndicator.textContent = '⏳ ' + queue.length;
+        }
+
+        function showToast(message) {
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.setAttribute('role', 'alert');
+            toast.textContent = message;
+
+            // Tap to dismiss, or it goes away by itself.
+            toast.addEventListener('click', () => toast.remove());
+            setTimeout(() => toast.remove(), TOAST_DURATION_MS);
+
+            toastsElement.appendChild(toast);
+        }
+
+        // Logging out drops the actions not sent yet: ask first.
+        function confirmLogout() {
+            if (0 === queue.length) {
+                return true;
+            }
+
+            return window.confirm(queue.length + ' action(s) are still being saved and will be lost. Log out anyway?');
+        }
+
+        updateScreen();
     </script>
 
     {{-- Styles --}}
     <style>
+        /* `hidden` must win over the display rules below (.empty is a grid). */
+        [hidden] { display: none !important; }
+
         .shell {
             width: 100%;
             max-width: 520px;
             display: grid;
             gap: 10px;
+        }
+
+        .cards {
+            display: grid;
+            gap: 10px;
+        }
+
+        .cards:empty { display: none; }
+
+        /* Number of actions still being sent, next to the screen title. */
+        .saving {
+            font-size: 12px;
+            font-weight: 700;
+            color: #6b7280;
+            margin-left: 6px;
+        }
+
+        /* Warnings at the bottom of the screen, above the iOS home indicator. */
+        .toasts {
+            position: fixed;
+            left: 12px;
+            right: 12px;
+            bottom: calc(env(safe-area-inset-bottom) + 12px);
+            margin: 0;
+            display: grid;
+            gap: 8px;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .toast {
+            pointer-events: auto;
+            max-width: 520px;
+            margin: 0 auto;
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: #fff7ed;
+            color: #9a3412;
+            border: 1px solid #fed7aa;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.12);
+            font-size: 13px;
+            line-height: 1.35;
         }
 
         .topbar {
@@ -235,7 +416,6 @@ declare(strict_types=1);
             padding-top: 2px;
         }
 
-        .action { margin: 0; }
 
         .btn {
             border: 0;
@@ -252,13 +432,7 @@ declare(strict_types=1);
         }
 
         .btn:active { transform: scale(0.99); }
-        .btn:disabled,
-        .btn.locked { opacity: 0.6; }
-
-        .btn.locked { pointer-events: none; }
-
-        /* The empty-state Refresh link is styled as a button. */
-        a.btn { text-decoration: none; }
+        .btn:disabled { opacity: 0.6; }
 
         .secondary { background: #fff; color: #111; border: 1px solid #d7dbe0; }
 
