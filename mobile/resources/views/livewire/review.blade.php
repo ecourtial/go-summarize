@@ -36,7 +36,7 @@ declare(strict_types=1);
                     There is nothing to review right now.
                 </div>
 
-                <a href="{{ route('review') }}" class="btn secondary">
+                <a href="{{ route('review') }}" class="btn secondary" onclick="return lockRefresh(this)">
                     Refresh
                 </a>
             </div>
@@ -111,6 +111,23 @@ declare(strict_types=1);
             form.closest('.card').querySelectorAll('.actions button').forEach(function (button) {
                 button.textContent = '⏳';
             });
+        }
+
+        /**
+         * Called when the empty-state "Refresh" link is tapped.
+         * A link can't be disabled: the first tap navigates and marks it locked,
+         * any later tap is cancelled (returning false prevents the navigation).
+         */
+        function lockRefresh(link) {
+            if (link.classList.contains('locked')) {
+                return false;
+            }
+
+            link.classList.add('locked');
+            link.setAttribute('aria-disabled', 'true');
+            link.textContent = '⏳';
+
+            return true;
         }
     </script>
 
@@ -235,7 +252,13 @@ declare(strict_types=1);
         }
 
         .btn:active { transform: scale(0.99); }
-        .btn:disabled { opacity: 0.6; }
+        .btn:disabled,
+        .btn.locked { opacity: 0.6; }
+
+        .btn.locked { pointer-events: none; }
+
+        /* The empty-state Refresh link is styled as a button. */
+        a.btn { text-decoration: none; }
 
         .secondary { background: #fff; color: #111; border: 1px solid #d7dbe0; }
 
