@@ -12,6 +12,9 @@ class BackendClient
 {
     private const string PAGE_API_PATH = '/api/pages';
 
+    /** @var array<string, string> Feed IRI => feed name, cached for the request. */
+    private array $feedNames = [];
+
     public function __construct(
         private readonly string $baseUrl,
         private readonly ?string $token,
@@ -78,7 +81,12 @@ class BackendClient
         return $token;
     }
 
-    public function getOldestPendingItem(): Page|null
+    /**
+     * Returns up to $limit pending pages, in the order the server returns them.
+     *
+     * @return list<Page>
+     */
+    public function getOldestPendingItems(int $limit): array
     {
         $resp = $this->authedRequest()->get(
             self::PAGE_API_PATH, [
@@ -99,18 +107,22 @@ class BackendClient
             || false === is_array($data[$memberKey])
             || 0 === count($data[$memberKey])
         ) {
-            return null;
+            return [];
         }
 
-        $item = $data['member'][0]; // @TODO we should either fetch only one item or store the list locally and loop on it.
+        // The server paginates (5 items per page): the first page is enough.
+        $items = array_slice($data[$memberKey], 0, $limit);
 
-        return new Page(
-            $item['id'],
-            $item['url'],
-            $this->getFeedName($item['feed']),
-            $item['title'],
-            $item['description'],
-            new \DateTime($item['publishedAt']),
+        return array_map(
+            fn (array $item): Page => new Page(
+                $item['id'],
+                $item['url'],
+                $this->getFeedName($item['feed']),
+                $item['title'],
+                $item['description'],
+                new \DateTime($item['publishedAt']),
+            ),
+            $items,
         );
     }
 
@@ -126,6 +138,12 @@ class BackendClient
     }
 
     private function getFeedName(string $feedUri): string
+    {
+        // Both displayed pages often come from the same feed: fetch its name once.
+        return $this->feedNames[$feedUri] ??= $this->fetchFeedName($feedUri);
+    }
+
+    private function fetchFeedName(string $feedUri): string
     {
         $resp = $this->authedRequest()->get($feedUri);
         $this->checkForSessionExpired($resp->status());

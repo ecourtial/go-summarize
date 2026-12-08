@@ -29,7 +29,7 @@ declare(strict_types=1);
         @endif
 
         {{-- Empty state --}}
-        @if (!$item)
+        @if (empty($items))
             <div class="empty">
                 <div class="empty-title">No pending pages</div>
                 <div class="empty-sub">
@@ -41,94 +41,93 @@ declare(strict_types=1);
                 </a>
             </div>
 
-            {{-- Review card --}}
+        {{-- Review cards: each card has its own forms, bound to its own page id. --}}
         @else
-            <div class="card">
-                <div class="meta">
-                    <div class="pill">{{ $item->feedName }}</div>
-                    <div class="id">{{ $item->publishedAt->format('Y-m-d') }} (#{{ $item->id }})</div>
+            @foreach ($items as $item)
+                <div class="card" data-page-id="{{ $item->id }}">
+                    <div class="meta">
+                        <div class="pill">{{ $item->feedName }}</div>
+                        <div class="id">{{ $item->publishedAt->format('Y-m-d') }} (#{{ $item->id }})</div>
+                    </div>
+
+                    {{-- The title is the link to the article (saves a line per card). --}}
+                    <a
+                        href="{{ $item->url }}"
+                        target="_blank"
+                        rel="noreferrer"
+                        class="label"
+                    >
+                        {!! $item->title !!} ↗
+                    </a>
+
+                    <div class="description">
+                        {!! $item->description !!}
+                    </div>
+
+                    {{-- Actions --}}
+                    <div class="actions">
+                        <form onsubmit="lockActions(this)" method="POST" action="{{ route('review.discard') }}" class="action">
+                            @csrf
+                            <input type="hidden" name="id" value="{{ $item->id }}">
+                            <button type="submit" class="btn secondary">
+                                ❌ Discard
+                            </button>
+                        </form>
+
+                        <form onsubmit="lockActions(this)" method="POST" action="{{ route('review.manual') }}" class="action">
+                            @csrf
+                            <input type="hidden" name="id" value="{{ $item->id }}">
+                            <button type="submit" class="btn secondary">
+                                👀 To read
+                            </button>
+                        </form>
+
+                        <form onsubmit="lockActions(this)" method="POST" action="{{ route('review.to-summarize') }}" class="action">
+                            @csrf
+                            <input type="hidden" name="id" value="{{ $item->id }}">
+                            <button type="submit" class="btn secondary">
+                                ✅️ Well...
+                            </button>
+                        </form>
+                    </div>
                 </div>
-
-                <div class="label">
-                    {!! $item->title !!}
-                </div>
-
-                <div class="url">
-                    {!! $item->description !!}
-                </div>
-
-                <a
-                    href="{{ $item->url }}"
-                    target="_blank"
-                    rel="noreferrer"
-                    class="open"
-                >
-                    Open link →
-                </a>
-            </div>
-
-            {{-- Actions --}}
-            <div class="actions">
-                <form onsubmit="hideForm()" method="POST" action="{{ route('review.discard') }}" class="action">
-                    @csrf
-                    <input type="hidden" name="id" value="{{ $item->id }}">
-                    <button type="submit" class="btn secondary btn-compact" id="discardButton">
-                        ❌ Discard
-                    </button>
-                </form>
-
-                <form onsubmit="hideForm()" method="POST" action="{{ route('review.manual') }}" class="action">
-                    @csrf
-                    <input type="hidden" name="id" value="{{ $item->id }}">
-                    <button type="submit" class="btn secondary btn-compact" id="toReadButton">
-                        👀 To read
-                    </button>
-                </form>
-
-                <form onsubmit="hideForm()" method="POST" action="{{ route('review.to-summarize') }}" class="action">
-                    @csrf
-                    <input type="hidden" name="id" value="{{ $item->id }}">
-                    <button type="submit" class="btn secondary btn-compact" id="aiButton">
-                        ✅️ Well...
-                    </button>
-                </form>
-            </div>
+            @endforeach
         @endif
     </div>
 
     {{-- JS --}}
     <script>
-        function hideForm() {
-            // @TODO to refacto using a class selector
-            document.getElementById("discardButton").textContent = "⏳";
-            document.getElementById("discardButton").disabled = true;
-            document.getElementById("toReadButton").textContent = "⏳";
-            document.getElementById("toReadButton").disabled = true;
-            document.getElementById("aiButton").textContent = "⏳";
-            document.getElementById("aiButton").disabled = true;
+        /**
+         * Called when one action form is submitted.
+         * - The card that owns the form shows a spinner on its buttons.
+         * - Every action button (both cards) is disabled: the submit reloads the screen,
+         *   and a second tap meanwhile would start a concurrent request.
+         */
+        function lockActions(form) {
+            document.querySelectorAll('.card .actions button').forEach(function (button) {
+                button.disabled = true;
+            });
+
+            form.closest('.card').querySelectorAll('.actions button').forEach(function (button) {
+                button.textContent = '⏳';
+            });
         }
     </script>
 
     {{-- Styles --}}
     <style>
-        .pleaseWait {
-            justify-content: center;
-            gap: 12px;
-            display: none;
-        }
-
         .shell {
             width: 100%;
             max-width: 520px;
             display: grid;
-            gap: 16px;
+            gap: 10px;
         }
 
         .topbar {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 4px 2px;
+            padding: 0 2px;
         }
 
         .title {
@@ -141,7 +140,7 @@ declare(strict_types=1);
             border: none;
             font-size: 14px;
             font-weight: 700;
-            padding: 10px 8px;
+            padding: 8px;
             cursor: pointer;
             color: #111;
         }
@@ -154,80 +153,89 @@ declare(strict_types=1);
             font-size: 14px;
         }
 
+        /* Compact card (~175pt high) so three of them fit on a small iPhone (SE 2/3, 7, 8). */
         .card {
             background: #fff;
-            border-radius: 18px;
-            padding: 18px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+            border-radius: 16px;
+            padding: 12px;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.08);
             display: grid;
-            gap: 12px;
+            gap: 6px;
         }
 
         .meta {
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 8px;
         }
 
         .pill {
             font-size: 12px;
             font-weight: 800;
             background: #f1f5f9;
-            padding: 6px 10px;
+            padding: 4px 10px;
             border-radius: 999px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         .id {
             font-size: 12px;
             color: #6b7280;
+            white-space: nowrap;
         }
 
         .label {
             font-size: 12px;
             font-weight: 800;
-            color: #6b7280;
+            color: #374151;
+            text-decoration: none;
             text-transform: uppercase;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
         }
 
-        .url {
+        .description {
             font-size: 14px;
             color: #111;
-            word-break: break-all;
             line-height: 1.4;
+            overflow-wrap: anywhere;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
         }
 
-        .open {
-            font-weight: 800;
-            text-decoration: none;
-            color: #111;
-            padding-top: 6px;
-        }
-
-        /* Actions row: centered, compact buttons */
+        /* Actions row: three equal buttons spanning the card width. */
         .actions {
-            display: flex;
-            justify-content: center;
-            gap: 12px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            padding-top: 2px;
         }
 
         .action { margin: 0; }
 
         .btn {
             border: 0;
-            border-radius: 14px;
-            padding: 12px 16px;
+            border-radius: 12px;
+            padding: 9px 6px;
             font-size: 13px;
             font-weight: 700;
             cursor: pointer;
             -webkit-tap-highlight-color: transparent;
         }
 
-        .btn:active { transform: scale(0.99); }
-
-        .btn-compact {
-            width: 110px;     /* reduced width */
-            max-width: 38vw;  /* prevents overflow on small screens */
+        .actions .btn {
+            width: 100%;
         }
+
+        .btn:active { transform: scale(0.99); }
+        .btn:disabled { opacity: 0.6; }
 
         .secondary { background: #fff; color: #111; border: 1px solid #d7dbe0; }
 

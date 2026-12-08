@@ -52,15 +52,15 @@ Route::get('/review', function (AuthStore $store) {
     $client = new BackendClient($store->getServerUrl(), $store->getToken());
 
     try {
-        $item = $client->getOldestPendingItem();
+        $items = $client->getOldestPendingItems(3); // Pages shown at once: three fit on an iPhone SE (2nd/3rd gen). Max 5 (server page size).
         $errorMessage = null;
     } catch (\Throwable $e) {
-        $item = null;
+        $items = [];
         $errorMessage = $e->getMessage();
     }
 
     return view('review', [
-        'item' => $item,
+        'items' => $items,
         'error' => $errorMessage,
     ]);
 })->name('review');

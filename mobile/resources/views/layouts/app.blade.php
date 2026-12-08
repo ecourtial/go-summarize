@@ -28,22 +28,26 @@
                 padding-right: env(safe-area-inset-right);
                 padding-bottom: env(safe-area-inset-bottom);
                 padding-left: env(safe-area-inset-left);
-                min-height: 100vh;
+                height: 100vh;
+                height: 100dvh;
+                box-sizing: border-box;
                 background: #f5f6f8;
             }
 
-            /* Page container */
+            /* Page container: scrolls itself if the content is taller than the screen. */
             .page {
-                min-height: 100vh;
+                height: 100%;
+                overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
                 display: flex;
-                align-items: center;
-                justify-content: center;
-                padding: 24px;
+                padding: 16px;
                 box-sizing: border-box;
             }
+
+            /* Centered when it fits; top-aligned (not cut off) when it overflows. */
+            .page > * {
+                margin: auto;
+            }
         </style>
-        <div class="container">
-            @yield('content')
-        </div>
     </body>
 </html>
