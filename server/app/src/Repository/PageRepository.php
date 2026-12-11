@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\Page;
+use App\Entity\SummaryBatch;
+use App\Enum\PageStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -30,6 +32,51 @@ class PageRepository extends ServiceEntityRepository
         if (true === $flush) {
             $this->getEntityManager()->flush();
         }
+    }
+
+    /**
+     * Pages waiting for content extraction: the ones marked TO_SUMMARIZE, plus the ones stuck in
+     * PENDING_CONTENT_EXTRACTION since before $stuckBefore (e.g. message lost or worker down).
+     *
+     * @return list<Page>
+     */
+    public function findPagesToExtract(\DateTimeInterface $stuckBefore, int $limit): array
+    {
+        /** @var list<Page> $pages */
+        $pages = $this->createQueryBuilder('p')
+            ->where('p.status = :toSummarize')
+            ->orWhere('(p.status = :pendingExtraction AND p.updatedAt < :stuckBefore)')
+            ->setParameter('toSummarize', PageStatus::TO_SUMMARIZE)
+            ->setParameter('pendingExtraction', PageStatus::PENDING_CONTENT_EXTRACTION)
+            ->setParameter('stuckBefore', $stuckBefore)
+            ->orderBy('p.id', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+
+        return $pages;
+    }
+
+    /**
+     * @return list<Page>
+     */
+    public function findByStatus(PageStatus $status, ?int $limit = null): array
+    {
+        /** @var list<Page> $pages */
+        $pages = $this->findBy(['status' => $status], ['id' => 'ASC'], $limit);
+
+        return $pages;
+    }
+
+    /**
+     * @return list<Page>
+     */
+    public function findPendingSummaryInBatch(SummaryBatch $batch): array
+    {
+        /** @var list<Page> $pages */
+        $pages = $this->findBy(['summaryBatch' => $batch, 'status' => PageStatus::PENDING_SUMMARY], ['id' => 'ASC']);
+
+        return $pages;
     }
 
     public function deleteOldPages(): void

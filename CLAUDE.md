@@ -14,7 +14,7 @@ Read the project-level `CLAUDE.md` before touching code in a folder: [server/CLA
 - Mobile → server over HTTP only. Login: `POST /api/login` `{email, password}` → `{id, user, email, token}`.
 - Then `Authorization: Bearer <token>` on every call.
 - The mobile app reads `GET /api/pages?status=PENDING` (JSON-LD, `member` array), `GET /api/feeds/{id}` for the feed name, and `PATCH /api/pages/{id}` (`application/merge-patch+json`) with `{status}`.
-- Page status values (server enum `App\Enum\PageStatus`): `PENDING` (enum case `WAITING_FOR_DECISION`), `DISCARDED`, `TO_READ`, `TO_SUMMARIZE`, `DONE`. Mobile buttons map to `DISCARDED` / `TO_READ` / `TO_SUMMARIZE`. `DONE` is set by external tooling (e.g. an AI summarizer, which is not in this repo).
+- Page status values (server enum `App\Enum\PageStatus`): `PENDING` (enum case `WAITING_FOR_DECISION`), `DISCARDED`, `TO_READ`, `TO_SUMMARIZE`, `DONE`. Mobile buttons map to `DISCARDED` / `TO_READ` / `TO_SUMMARIZE`. `DONE` is set either by external tooling or, when `SUMMARIZER_ENABLED` is on, by the server's own auto-summarization (OpenAI Batch API), which also uses the internal statuses `PENDING_CONTENT_EXTRACTION`, `CONTENT_EXTRACTED`, `PENDING_SUMMARY`, `SUMMARY_FAILED`. The mobile app only reads `PENDING` and ignores summaries.
 - If you change the API contract (paths, field names, status values), update both sides — [mobile/app/Services/BackendClient.php](mobile/app/Services/BackendClient.php) is the only client.
 
 ## Repo-wide notes

@@ -51,7 +51,7 @@ class PageTest extends ApiTestCase
         $client = static::createClient();
         $response = $client->request('GET', '/api/pages/1', ['headers' => self::getStandardHeaders()]);
         $this->assertResponseIsSuccessful();
-        $this->assertResponseHeaderSame('content-type', self::STANDARD_CONTENT_TYPE);
+        $this->assertResponseHeaderSame('content-type', self::RESPONSE_CONTENT_TYPE);
 
         $data = $response->toArray(false);
 
@@ -104,7 +104,7 @@ class PageTest extends ApiTestCase
         $client = static::createClient();
         $response = $client->request('GET', '/api/pages?status=PENDING', ['headers' => self::getStandardHeaders()]);
         $this->assertResponseIsSuccessful();
-        $this->assertResponseHeaderSame('content-type', self::STANDARD_CONTENT_TYPE);
+        $this->assertResponseHeaderSame('content-type', self::RESPONSE_CONTENT_TYPE);
 
         $data = $response->toArray(false);
         $this->assertArrayHasKey('member', $data);
@@ -135,7 +135,7 @@ class PageTest extends ApiTestCase
         $client = static::createClient();
         $response = $client->request('GET', '/api/pages?status=TO_READ', ['headers' => self::getStandardHeaders()]);
         $this->assertResponseIsSuccessful();
-        $this->assertResponseHeaderSame('content-type', self::STANDARD_CONTENT_TYPE);
+        $this->assertResponseHeaderSame('content-type', self::RESPONSE_CONTENT_TYPE);
 
         $data = $response->toArray(false);
         $this->assertArrayHasKey('member', $data);
@@ -166,7 +166,7 @@ class PageTest extends ApiTestCase
         $client = static::createClient();
         $response = $client->request('GET', '/api/pages?status=TO_SUMMARIZE', ['headers' => self::getStandardHeaders()]);
         $this->assertResponseIsSuccessful();
-        $this->assertResponseHeaderSame('content-type', self::STANDARD_CONTENT_TYPE);
+        $this->assertResponseHeaderSame('content-type', self::RESPONSE_CONTENT_TYPE);
 
         $data = $response->toArray(false);
         $this->assertArrayHasKey('member', $data);
@@ -220,7 +220,7 @@ class PageTest extends ApiTestCase
 
         $response = $postRequest($page, $client, self::getStandardHeaders());
         $this->assertResponseStatusCodeSame(201);
-        $this->assertResponseHeaderSame('content-type', self::STANDARD_CONTENT_TYPE);
+        $this->assertResponseHeaderSame('content-type', self::RESPONSE_CONTENT_TYPE);
 
         $validateGetResponse = function (array $page, array $responseData) {
             static::assertEquals($page['feed'], $responseData['feed']);
@@ -245,7 +245,7 @@ class PageTest extends ApiTestCase
 
         $response = $client->request('GET', '/api/pages/'.$resourceId, ['headers' => self::getStandardHeaders()]);
         $this->assertResponseIsSuccessful();
-        $this->assertResponseHeaderSame('content-type', self::STANDARD_CONTENT_TYPE);
+        $this->assertResponseHeaderSame('content-type', self::RESPONSE_CONTENT_TYPE);
         $validateGetResponse($page, $response->toArray(false));
 
         // Test we can't create it again.

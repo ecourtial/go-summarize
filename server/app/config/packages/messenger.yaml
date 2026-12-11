@@ -1,17 +1,20 @@
 framework:
     messenger:
-        # Uncomment this (and the failed transport below) to send failed messages to this transport for later handling.
-        # failure_transport: failed
-
         transports:
             # https://symfony.com/doc/current/messenger.html#transport-configuration
-            # async: '%env(MESSENGER_TRANSPORT_DSN)%'
-            # failed: 'doctrine://default?queue_name=failed'
+            # Doctrine (MySQL) transport by default: no extra infrastructure. Table created by a migration.
+            async:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                retry_strategy:
+                    # Functional errors (HTTP errors, unreadable pages) are handled by the handler itself;
+                    # these retries only cover unexpected errors (DB unavailable...).
+                    max_retries: 3
+                    delay: 60000
+                    multiplier: 2
             sync: 'sync://'
 
         routing:
-            # Route your messages to the transports
-            # 'App\Message\YourMessage': async
+            'App\Message\ExtractPageContent': async
 
         buses:
             command_bus:
@@ -26,10 +29,9 @@ framework:
                     # which can free up database connections in a worker,
                     # instead of keeping them open forever
                     - doctrine_close_connection
-# when@test:
-#    framework:
-#        messenger:
-#            transports:
-#                # replace with your transport name here (e.g., my_transport: 'in-memory://')
-#                # For more Messenger testing tools, see https://github.com/zenstruck/messenger-test
-#                async: 'in-memory://'
+
+when@test:
+    framework:
+        messenger:
+            transports:
+                async: 'in-memory://'

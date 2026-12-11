@@ -25,6 +25,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\HasLifecycleCallbacks]
 #[ORM\Entity()]
 #[ORM\Table(name: 'pages')]
+#[ORM\Index(columns: ['status'])]
 #[UniqueEntity(
     fields: ['url'],
     message: 'This URL already exists.'
@@ -48,6 +49,7 @@ class Page
     use DatedResourceTrait;
 
     public const int PAGE_LIMIT_AGE = 90;
+    public const int MAX_PROCESSING_ATTEMPTS = 3;
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -73,6 +75,7 @@ class Page
 
     #[ORM\Column(type: Types::STRING, unique: true, nullable: false)]
     #[ApiProperty(readable: true, writable: true)]
+    #[Assert\Url(protocols: ['http', 'https'], requireTld: true)]
     public string $url;
 
     #[ORM\Column(type: Types::STRING, unique: true, nullable: false)]
@@ -90,4 +93,38 @@ class Page
     #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
     #[ApiProperty(readable: true, writable: true)]
     public \DateTime $processedAt;
+
+    /** Readable text extracted from the page (article + reader comments), sent to the summarizer. */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    #[ApiProperty(readable: false, writable: false)]
+    public ?string $content = null;
+
+    /** Markdown summary produced by the summarizer. */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    #[ApiProperty(readable: true, writable: false)]
+    public ?string $summary = null;
+
+    /** Number of failed attempts (extraction or summarization). */
+    #[ORM\Column(type: Types::INTEGER, nullable: false, options: ['default' => 0])]
+    #[ApiProperty(readable: true, writable: false)]
+    public int $processingAttempts = 0;
+
+    #[ORM\Column(type: Types::STRING, nullable: true)]
+    #[ApiProperty(readable: true, writable: false)]
+    public ?string $lastError = null;
+
+    #[ORM\ManyToOne(targetEntity: SummaryBatch::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    #[ApiProperty(readable: false, writable: false)]
+    public ?SummaryBatch $summaryBatch = null;
+
+    /**
+     * Sends the page back to $retryStatus, or to SUMMARY_FAILED once the maximum number of attempts is reached.
+     */
+    public function recordProcessingFailure(string $error, PageStatus $retryStatus): void
+    {
+        ++$this->processingAttempts;
+        $this->lastError = mb_substr($error, 0, 255);
+        $this->status = $this->processingAttempts >= self::MAX_PROCESSING_ATTEMPTS ? PageStatus::SUMMARY_FAILED : $retryStatus;
+    }
 }

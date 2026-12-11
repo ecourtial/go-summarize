@@ -2,12 +2,18 @@ monolog:
     channels:
         - deprecation # Deprecations are logged in the dedicated "deprecation" channel when it exists
         - feed
+        - summarizer
     handlers:
         feed:
             type: stream
             path: '%kernel.logs_dir%/feed.log'
             level: info
             channels: [ 'feed' ]
+        summarizer:
+            type: stream
+            path: '%kernel.logs_dir%/summarizer.log'
+            level: info
+            channels: [ 'summarizer' ]
 
 when@dev:
     monolog:
