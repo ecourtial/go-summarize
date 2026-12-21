@@ -9,6 +9,7 @@ use App\Service\Summarizer\SummaryPrompt;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mime\Part\DataPart;
 use Symfony\Component\Mime\Part\Multipart\FormDataPart;
+use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
@@ -85,28 +86,28 @@ final readonly class OpenAiProvider implements SummarizerProviderInterface
             'purpose' => 'batch',
             'file' => new DataPart(implode("\n", $lines)."\n", 'summaries.jsonl', 'application/jsonl'),
         ]);
-        $file = $this->request('POST', '/files', [
+        $file = $this->decode($this->request('POST', '/files', [
             'headers' => $formData->getPreparedHeaders()->toArray(),
             'body' => $formData->bodyToIterable(),
-        ])->toArray();
+        ]));
         $inputFileId = $this->getString($file, 'id');
 
         // 2. Create the batch.
-        $batch = $this->request('POST', '/batches', [
+        $batch = $this->decode($this->request('POST', '/batches', [
             'json' => [
                 'input_file_id' => $inputFileId,
                 'endpoint' => self::BATCH_ENDPOINT,
                 'completion_window' => '24h',
                 'metadata' => ['source' => 'go-summarize'],
             ],
-        ])->toArray();
+        ]));
 
         return new SubmittedBatch($this->getString($batch, 'id'), $inputFileId, $this->getString($batch, 'status'));
     }
 
     public function checkBatch(string $providerBatchId): BatchCheckResult
     {
-        $batch = $this->request('GET', '/batches/'.rawurlencode($providerBatchId))->toArray();
+        $batch = $this->decode($this->request('GET', '/batches/'.rawurlencode($providerBatchId)));
         $status = $this->getString($batch, 'status');
 
         if (false === in_array($status, self::FINISHED_STATUSES, true)) {
@@ -142,7 +143,7 @@ final readonly class OpenAiProvider implements SummarizerProviderInterface
             return; // Already deleted (or expired).
         }
 
-        $response->toArray(); // Throws on any other error.
+        $this->decode($response); // Throws on any other error.
     }
 
     /**
@@ -150,7 +151,11 @@ final readonly class OpenAiProvider implements SummarizerProviderInterface
      */
     private function parseResultFile(string $fileId): array
     {
-        $content = $this->request('GET', '/files/'.rawurlencode($fileId).'/content')->getContent();
+        try {
+            $content = $this->request('GET', '/files/'.rawurlencode($fileId).'/content')->getContent();
+        } catch (HttpExceptionInterface $exception) {
+            throw self::toSummarizerException($exception);
+        }
         $results = [];
 
         foreach (explode("\n", $content) as $line) {
@@ -200,6 +205,44 @@ final readonly class OpenAiProvider implements SummarizerProviderInterface
         $options['timeout'] = self::HTTP_TIMEOUT;
 
         return $this->httpClient->request($method, self::BASE_URL.$path, $options);
+    }
+
+    /**
+     * Decodes a JSON response. On an HTTP error, throws with the error message returned by OpenAI
+     * (the default HttpClient exception message only contains the status code).
+     *
+     * @return array<mixed>
+     */
+    private function decode(ResponseInterface $response): array
+    {
+        try {
+            return $response->toArray();
+        } catch (HttpExceptionInterface $exception) {
+            throw self::toSummarizerException($exception);
+        }
+    }
+
+    private static function toSummarizerException(HttpExceptionInterface $exception): SummarizerException
+    {
+        $response = $exception->getResponse();
+        $body = $response->getContent(false);
+
+        try {
+            $message = self::dig(json_decode($body, true, 512, \JSON_THROW_ON_ERROR), 'error', 'message');
+        } catch (\JsonException) {
+            $message = null;
+        }
+        if (!is_string($message) || '' === $message) {
+            $message = mb_substr(trim($body), 0, 500);
+        }
+
+        $url = $response->getInfo('url');
+
+        return new SummarizerException(
+            sprintf('OpenAI API error (HTTP %d on %s): %s', $response->getStatusCode(), is_string($url) ? $url : 'unknown URL', $message),
+            0,
+            $exception,
+        );
     }
 
     /**

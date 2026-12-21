@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Summarizer\Provider;
 
+use App\Exception\SummarizerException;
 use App\Service\Summarizer\Provider\OpenAiProvider;
 use App\Service\Summarizer\Provider\SummaryRequest;
 use App\Service\Summarizer\SummaryPrompt;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
-use Symfony\Contracts\HttpClient\Exception\ServerExceptionInterface;
 
 class OpenAiProviderTest extends TestCase
 {
@@ -97,7 +97,25 @@ class OpenAiProviderTest extends TestCase
     {
         $client = new MockHttpClient(new MockResponse('{"error":{"message":"Internal error"}}', ['http_code' => 500]));
 
-        $this->expectException(ServerExceptionInterface::class);
+        $this->expectException(SummarizerException::class);
+        $this->expectExceptionMessage('OpenAI API error (HTTP 500 on https://api.openai.com/v1/files/file-1): Internal error');
         new OpenAiProvider($client, 'test-api-key', 'test-model', '')->deleteFile('file-1');
+    }
+
+    /**
+     * The HttpClient exception message only holds the status code: the reason sent by OpenAI must be kept.
+     */
+    public function testSubmitBatchErrorKeepsOpenAiMessage(): void
+    {
+        $client = new MockHttpClient(new MockResponse(
+            '{"error":{"message":"Invalid file format for Batch API.","type":"invalid_request_error"}}',
+            ['http_code' => 400],
+        ));
+
+        $this->expectException(SummarizerException::class);
+        $this->expectExceptionMessage('OpenAI API error (HTTP 400 on https://api.openai.com/v1/files): Invalid file format for Batch API.');
+        new OpenAiProvider($client, 'test-api-key', 'test-model', '')->submitBatch([
+            new SummaryRequest(1, 'Title', 'https://example.com', 'Content'),
+        ]);
     }
 }
