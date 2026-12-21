@@ -20,8 +20,8 @@ Notes
 - Run ``Make help`` to see the various commands available.
 - API documentation is available like any standard ApiPlatform project.
 - See the _src/Console_ folder to see the various commands available. 
-  - In production, some of them will be run on a daily basis using _Messenger_ and a scheduler.
-    - Fetching the feeds.
+  - In production, some of them will be run on a regular basis using _Messenger_ and a scheduler.
+    - Fetching the feeds (every 8 hours: 03:00, 11:00, 19:00).
     - Deleting outdated ApiTokens.
     - Deleting old pages.
     - Auto-summarization, when enabled (see below).

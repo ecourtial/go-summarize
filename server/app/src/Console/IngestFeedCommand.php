@@ -14,7 +14,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
 #[AsCommand(name: 'app:feed:ingest', description: 'Ingest feeds. Example, with option and optional feed id:  bin/console app:feed:ingest --force 1')]
-#[AsCronTask('0 3 * * *')] // Every day at three AM.
+#[AsCronTask('0 3,11,19 * * *')] // Every 8 hours: 03:00, 11:00 and 19:00. See Feed::MIN_HOURS_BETWEEN_FETCHES.
 final class IngestFeedCommand extends Command
 {
     private const string FEED_ID_PARAM = 'feedId';

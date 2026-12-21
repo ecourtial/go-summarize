@@ -30,10 +30,8 @@ class FeedRepository extends ServiceEntityRepository
     /**
      * @return iterable<Feed>
      */
-    public function findFeedsToFetchForNews(\DateTime $today, ?bool $ignoreAlreadyFetchedFeeds = true, ?int $feedId = null): iterable
+    public function findFeedsToFetchForNews(\DateTimeInterface $fetchedBefore, ?bool $ignoreAlreadyFetchedFeeds = true, ?int $feedId = null): iterable
     {
-        $today->setTime(0, 0, 0);
-
         $qb = $this->createQueryBuilder('f');
 
         if (null !== $feedId) {
@@ -45,8 +43,8 @@ class FeedRepository extends ServiceEntityRepository
          * Otherwise, we will parse all the feeds.
          */
         if (true === $ignoreAlreadyFetchedFeeds) {
-            $qb->andWhere('f.lastFetchedAt < :todayStart OR f.lastFetchedAt IS NULL')
-                ->setParameter('todayStart', $today)
+            $qb->andWhere('f.lastFetchedAt < :fetchedBefore OR f.lastFetchedAt IS NULL')
+                ->setParameter('fetchedBefore', $fetchedBefore)
                 ->orderBy('f.lastFetchedAt', 'ASC');
         }
 

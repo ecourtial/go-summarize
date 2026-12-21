@@ -33,11 +33,11 @@ final class RssIngestService
     public function processFeeds(bool $force = false, ?int $feedId = null): array
     {
         $results = ['urlCreated' => 0, 'urlSkipped' => 0, 'feedInError' => 0];
-        $today = new \DateTime();
+        $fetchedBefore = new \DateTimeImmutable('-'.Feed::MIN_HOURS_BETWEEN_FETCHES.' hours');
         $ignoreAlreadyFetchedFeeds = !(true === $force); // If we force, we don't ignore already fetched feeds!
 
         // Loop on each feed.
-        foreach ($this->feedRepository->findFeedsToFetchForNews($today, $ignoreAlreadyFetchedFeeds, $feedId) as $feed) {
+        foreach ($this->feedRepository->findFeedsToFetchForNews($fetchedBefore, $ignoreAlreadyFetchedFeeds, $feedId) as $feed) {
             try {
                 $now = new \DateTime();
                 $this->logInfoForFeed($feed);

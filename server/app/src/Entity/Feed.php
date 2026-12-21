@@ -42,6 +42,12 @@ class Feed
 {
     use DatedResourceTrait;
 
+    /**
+     * Feeds are fetched every 8 hours (see IngestFeedCommand). A feed fetched less than this number of hours ago is
+     * skipped (unless forced): one hour below the interval, so that a slightly late run still fetches it.
+     */
+    public const int MIN_HOURS_BETWEEN_FETCHES = 7;
+
     /** @var ArrayCollection<int, Page> $pages */
     #[ORM\OneToMany(targetEntity: Page::class, mappedBy: 'feed', orphanRemoval: true)]
     private Collection $pages;

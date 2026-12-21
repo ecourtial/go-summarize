@@ -46,7 +46,7 @@ Services: nginx (`HTTP_PORT`, default 80), MySQL 8 (`MYSQL_PORT`, root/root, DB 
 ## Feed ingestion
 
 - [src/Service/RssIngestService.php](app/src/Service/RssIngestService.php): handles RSS 2.0, Atom, and an `//item` XPath fallback (RDF). HTTP timeout 5s, 1 redirect, 5 MB max. Titles/descriptions are sanitized (`HtmlSanitizer`), truncated to 255 chars, and **blanked if they contain `<img`**. Entries older than `feed.lastFetchedAt` are skipped unless `--force`; duplicates detected by URL. Logs to the `feed` Monolog channel (`var/log/feed.log`).
-- A feed is fetched at most once per day unless forced (`FeedRepository::findFeedsToFetchForNews`).
+- Feeds are fetched every 8 hours; a feed fetched less than `Feed::MIN_HOURS_BETWEEN_FETCHES` (7) hours ago is skipped unless forced (`FeedRepository::findFeedsToFetchForNews`).
 
 ## Auto-summarization (`src/Service/Summarizer/`)
 
@@ -59,7 +59,7 @@ Services: nginx (`HTTP_PORT`, default 80), MySQL 8 (`MYSQL_PORT`, root/root, DB 
 
 | Command | Cron (`#[AsCronTask]`) |
 |---|---|
-| `app:feed:ingest [--force] [feedId]` | 03:00 daily |
+| `app:feed:ingest [--force] [feedId]` | 03:00, 11:00, 19:00 |
 | `app:delete-old-pages` (createdAt > 90 days) | 05:00 daily |
 | `app:delete-outdated-api-tokens` (> 90 days) | 06:00 daily |
 | `app:create-user [email] [password]` | manual |

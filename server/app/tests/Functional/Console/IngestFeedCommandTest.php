@@ -114,6 +114,47 @@ XML;
         static::assertSame(['https://www.dynamic-mess.com/rss.xml'], $requestedUrls);
     }
 
+    public function testRecentlyFetchedFeedsAreSkipped(): void
+    {
+        self::bootKernel();
+        $application = new Application(self::$kernel);
+
+        $requestedUrls = [];
+        $mock = new MockHttpClient(function (string $method, string $url) use (&$requestedUrls): MockResponse {
+            $requestedUrls[] = $url;
+
+            return new MockResponse(
+                '<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>T</title></channel></rss>',
+                ['http_code' => 200, 'response_headers' => ['content-type' => 'application/xml']]
+            );
+        });
+        static::getContainer()->set(HttpClientInterface::class, $mock);
+
+        // Feeds are fetched every 8 hours: one fetched 2 hours ago is skipped, one fetched 8 hours ago is not.
+        $feedRepository = static::getContainer()->get(FeedRepository::class);
+        $recentFeed = $feedRepository->find(1);
+        $oldFeed = $feedRepository->find(2);
+        static::assertNotNull($recentFeed);
+        static::assertNotNull($oldFeed);
+        $recentFeed->lastFetchedAt = new \DateTime('-2 hours');
+        $oldFeed->lastFetchedAt = new \DateTime('-8 hours');
+        $feedRepository->save($recentFeed);
+        $feedRepository->save($oldFeed, true);
+
+        $commandTester = new CommandTester($application->find('app:feed:ingest'));
+        $commandTester->execute([]);
+        $commandTester->assertCommandIsSuccessful();
+
+        static::assertSame([$oldFeed->url], $requestedUrls);
+
+        // Forced: both are fetched.
+        $requestedUrls = [];
+        $commandTester->execute(['--force' => true]);
+        $commandTester->assertCommandIsSuccessful();
+
+        static::assertCount(2, $requestedUrls);
+    }
+
     public function testExecuteWithInvalidFeedId(): void
     {
         self::bootKernel();
