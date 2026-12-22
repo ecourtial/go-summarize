@@ -52,8 +52,9 @@ Services: nginx (`HTTP_PORT`, default 80), MySQL 8 (`MYSQL_PORT`, root/root, DB 
 
 - Off unless `SUMMARIZER_ENABLED=true`; env defaults live in `config/services.yaml` `parameters` (`.env*` can't be read by Claude). Provider picked by `SUMMARIZER_PROVIDER` among services implementing `SummarizerProviderInterface` (autoconfigured tag, matched on `getName()`); only `OpenAiProvider` (Batch API over Symfony HttpClient, `/v1/chat/completions`, `custom_id = page-<id>`). `SummarizerSettings::getProvider()` throws `SummarizerException` when misconfigured.
 - Status flow (orchestrated by `SummarizationWorkflow`): `TO_SUMMARIZE` → `PENDING_CONTENT_EXTRACTION` (command + `ExtractPageContent` message on the `async` Doctrine transport) → `CONTENT_EXTRACTED` (`ExtractPageContentHandler` → `ContentExtractor`: fivefilters/readability.php v4 on `\Dom\HTMLDocument` + CSS-selector extraction of reader comments) → `PENDING_SUMMARY` (batch submitted) → `DONE` (`summary`, `processedAt` set). Failed extraction → back to `TO_SUMMARIZE`; failed summary → back to `CONTENT_EXTRACTED`. Pages stuck in `PENDING_CONTENT_EXTRACTION` for > 1h are re-queued. Once a finished batch's results are flushed, its provider files (input + output + error) are deleted via `deleteFile()` (404 = already gone; failures only logged, no retry).
+- Digest email: `SummaryDigestMailer` (Symfony Mailer, `message_bus: false` so it sends synchronously; Twig templates `templates/email/summary_digest.{html,txt}.twig`) emails the `DONE` pages with a `summary` and a null `summaryEmailedAt` (hidden from the API), at most 50 per email, then sets `summaryEmailedAt`. Disabled while `SUMMARY_DIGEST_RECIPIENT` is empty; `MAILER_FROM` required. Markdown → HTML with `league/commonmark` (`html_input: escape`, `allow_unsafe_links: false`); the page URL is only linked when it is http(s).
 - Prompt: `SummaryPrompt` (French, or English for English articles; executive summary, key points, reader opinions, notable facts). Logs: `summarizer` channel (`var/log/summarizer.log`).
-- **Prompt injection — keep these invariants:** page data (title, URL, content, comments) is untrusted. Instructions only in the system message (`SummaryPrompt::SYSTEM`); the page only in the user message, between `<<<UNTRUSTED_PAGE_<random 128-bit hex>` / `UNTRUSTED_PAGE_<same>>>>` markers (fresh boundary per request). **Never give the model tools/functions**, never execute or interpret its output (stored as plain text, capped at 20k chars; output tokens capped via `max_completion_tokens`). Results are only applied to pages of the batch being checked. Covered by `tests/Unit/Service/Summarizer/` (host-runnable).
+- **Prompt injection — keep these invariants:** page data (title, URL, content, comments) is untrusted. Instructions only in the system message (`SummaryPrompt::SYSTEM`); the page only in the user message, between `<<<UNTRUSTED_PAGE_<random 128-bit hex>` / `UNTRUSTED_PAGE_<same>>>>` markers (fresh boundary per request). **Never give the model tools/functions**, never execute or interpret its output (stored as plain text, capped at 20k chars; output tokens capped via `max_completion_tokens`; only rendered as escaped Markdown in the digest email). Results are only applied to pages of the batch being checked. Covered by `tests/Unit/Service/Summarizer/` (host-runnable).
 
 ## Console commands & scheduling (`src/Console/`)
 
@@ -66,6 +67,7 @@ Services: nginx (`HTTP_PORT`, default 80), MySQL 8 (`MYSQL_PORT`, root/root, DB 
 | `app:summarizer:queue-extraction` | every 10 min |
 | `app:summarizer:submit-batch` | every 15 min |
 | `app:summarizer:check-batches` | every 30 min |
+| `app:summarizer:send-digest` | 07:00, 12:00 |
 
 Production runs the scheduler and the worker with `bin/console messenger:consume scheduler_default async` (under Supervisor). `src/Schedule.php` is stateful (cache) and replays only the last missed run.
 
@@ -73,7 +75,7 @@ Production runs the scheduler and the worker with `bin/console messenger:consume
 
 - PHPUnit 12, all **functional**: `tests/Functional/Api/*` (`ApiTestCase`) and `tests/Functional/Console/*` (`KernelTestCase` + `CommandTester`; HTTP mocked by replacing `HttpClientInterface` with `MockHttpClient` in the container).
 - DB isolation via `dama/doctrine-test-bundle` (each test rolled back). Tests rely on fixtures in [src/DataFixtures/AppFixtures.php](app/src/DataFixtures/AppFixtures.php) (user `foo@bar.com`, fixed token `AppFixtures::FIXTURE_USER_TOKEN`, 2 feeds, 4 pages with known IDs).
-- `phpunit.dist.xml` forces `SUMMARIZER_ENABLED=true` and a fake `OPENAI_API_KEY`; a test overrides one with `$_ENV[...]` before `bootKernel()` (and unsets it in `tearDown()`). The `async` transport is `in-memory://` in test (`messenger.transport.async`).
+- `phpunit.dist.xml` forces `SUMMARIZER_ENABLED=true`, a fake `OPENAI_API_KEY`, `MAILER_DSN=null://null` and digest sender/recipient (assert with `assertEmailCount()` / `getMailerMessage()`); a test overrides one with `$_ENV[...]` before `bootKernel()` (and unsets it in `tearDown()`). The `async` transport is `in-memory://` in test (`messenger.transport.async`).
 - `tests/Tools/FunctionalTestingToolTrait.php` provides auth headers (`getStandardHeaders()`, `getPatchHeaders()`) and `createExpiredUserApiToken()`.
 - `failOnDeprecation`, `failOnNotice`, `failOnWarning` are on — any deprecation fails the suite.
 - Test classes set `static::$alwaysBootKernel = false` (marked TODO for API Platform 5).

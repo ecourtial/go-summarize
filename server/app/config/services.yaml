@@ -18,6 +18,10 @@ parameters:
     env(OPENAI_API_KEY): ''
     env(OPENAI_MODEL): 'gpt-5-mini'
     env(OPENAI_PROJECT): ''
+    # Summary digest email (app:summarizer:send-digest). Disabled while SUMMARY_DIGEST_RECIPIENT is empty.
+    env(MAILER_DSN): 'null://null'
+    env(MAILER_FROM): ''
+    env(SUMMARY_DIGEST_RECIPIENT): ''
 
 services:
     # default configuration for services in *this* file

@@ -59,6 +59,16 @@ On error, a page goes back one step and is retried. After 3 failures it gets the
 
 When the feature is disabled, the commands do nothing and the `TO_SUMMARIZE` pages are left untouched (for external tooling).
 
+### Summary digest email (optional)
+
+`app:summarizer:send-digest`, every day at 07:00 and 12:00, emails the summaries not sent yet: one block per page with its title, URL and summary (HTML rendered from the Markdown, plus a plain-text version). At most 50 pages per email; several emails are sent if needed. A page is marked as sent (`summaryEmailedAt`) once its email is sent, so a failed send is retried on the next run. Summaries existing before this feature was deployed are not sent.
+
+| Env var | Default | Description |
+|---|---|---|
+| `SUMMARY_DIGEST_RECIPIENT` | _(empty)_ | Recipient of the digest. Empty = feature disabled. |
+| `MAILER_FROM` | _(empty)_ | Sender address. Required when enabled. |
+| `MAILER_DSN` | `null://null` | [Symfony Mailer DSN](https://symfony.com/doc/current/mailer.html#transport-setup), e.g. `smtp://user:pass@smtp.example.com:587`. |
+
 ## Security
 
 - The application is only accessible through the API.

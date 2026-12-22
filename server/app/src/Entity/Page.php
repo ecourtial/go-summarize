@@ -113,6 +113,11 @@ class Page
     #[ApiProperty(readable: true, writable: false)]
     public ?string $lastError = null;
 
+    /** When the summary was sent by email (app:summarizer:send-digest). Null = not sent yet. */
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
+    #[ApiProperty(readable: false, writable: false)]
+    public ?\DateTime $summaryEmailedAt = null;
+
     #[ORM\ManyToOne(targetEntity: SummaryBatch::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     #[ApiProperty(readable: false, writable: false)]

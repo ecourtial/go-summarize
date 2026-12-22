@@ -79,6 +79,28 @@ class PageRepository extends ServiceEntityRepository
         return $pages;
     }
 
+    /**
+     * Summarized pages whose summary has not been emailed yet, oldest summary first.
+     *
+     * @return list<Page>
+     */
+    public function findSummariesToEmail(int $limit): array
+    {
+        /** @var list<Page> $pages */
+        $pages = $this->createQueryBuilder('p')
+            ->where('p.status = :done')
+            ->andWhere('p.summary IS NOT NULL')
+            ->andWhere('p.summaryEmailedAt IS NULL')
+            ->setParameter('done', PageStatus::DONE)
+            ->orderBy('p.processedAt', 'ASC')
+            ->addOrderBy('p.id', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+
+        return $pages;
+    }
+
     public function deleteOldPages(): void
     {
         $now = new \DateTimeImmutable();

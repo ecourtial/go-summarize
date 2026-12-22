@@ -1,0 +1,5 @@
+framework:
+    mailer:
+        dsn: '%env(MAILER_DSN)%'
+        # Sent synchronously (not through Messenger): a page is only marked as emailed once its email is really sent.
+        message_bus: false
