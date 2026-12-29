@@ -1,4 +1,8 @@
-{% for page in pages %}
+{% if summaries is not empty %}
+SUMMARIES
+
+{% endif %}
+{% for page in summaries %}
 {{ page.title }}
 {{ page.url }}
 
@@ -7,3 +11,12 @@
 ----------------------------------------
 
 {% endfor %}
+{% if pagesToRead is not empty %}
+TO READ
+
+{% for page in pagesToRead %}
+{{ page.title }}
+{{ page.url }}
+
+{% endfor %}
+{% endif %}

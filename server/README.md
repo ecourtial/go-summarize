@@ -61,7 +61,7 @@ When the feature is disabled, the commands do nothing and the `TO_SUMMARIZE` pag
 
 ### Summary digest email (optional)
 
-`app:summarizer:send-digest`, every day at 07:00 and 12:00, emails the summaries not sent yet: one block per page with its title, URL and summary (HTML rendered from the Markdown, plus a plain-text version). At most 50 pages per email; several emails are sent if needed. A page is marked as sent (`summaryEmailedAt`) once its email is sent, so a failed send is retried on the next run. Summaries existing before this feature was deployed are not sent.
+`app:summarizer:send-digest`, every day at 07:00 and 12:00, emails the summaries not sent yet: one block per page with its title, URL and summary (HTML rendered from the Markdown, plus a plain-text version). The `TO_READ` pages are listed (title and URL) in a separate "To read" section, even if there is no new summary. At most 50 pages per section; several emails are sent if needed. Once the email is sent, its summaries are marked as sent (`summaryEmailedAt`) and its `TO_READ` pages become `DONE`, so a failed send is retried on the next run. Summaries existing before this feature was deployed are not sent.
 
 | Env var | Default | Description |
 |---|---|---|
