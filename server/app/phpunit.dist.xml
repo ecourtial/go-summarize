@@ -15,6 +15,15 @@
         <ini name="error_reporting" value="-1" />
         <server name="APP_ENV" value="test" force="true" />
         <server name="SHELL_VERBOSITY" value="-1" />
+        <!-- Auto-summarization is enabled in tests; OpenAI calls are mocked with MockHttpClient. -->
+        <server name="SUMMARIZER_ENABLED" value="true" force="true" />
+        <server name="SUMMARIZER_PROVIDER" value="openai" force="true" />
+        <server name="OPENAI_API_KEY" value="test-api-key" force="true" />
+        <server name="OPENAI_MODEL" value="test-model" force="true" />
+        <server name="OPENAI_PROJECT" value="" force="true" />
+        <server name="MAILER_DSN" value="null://null" force="true" />
+        <server name="MAILER_FROM" value="gosummarize@example.com" force="true" />
+        <server name="SUMMARY_DIGEST_RECIPIENT" value="reader@example.com" force="true" />
     </php>
 
     <testsuites>

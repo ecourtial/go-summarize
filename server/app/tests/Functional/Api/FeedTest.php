@@ -51,7 +51,7 @@ class FeedTest extends ApiTestCase
         $client = static::createClient();
         $response = $client->request('GET', '/api/feeds/1', ['headers' => self::getStandardHeaders()]);
         $this->assertResponseIsSuccessful();
-        $this->assertResponseHeaderSame('content-type', 'application/ld+json; charset=utf-8');
+        $this->assertResponseHeaderSame('content-type', self::RESPONSE_CONTENT_TYPE);
 
         $data = $response->toArray(false);
 
@@ -65,6 +65,19 @@ class FeedTest extends ApiTestCase
         static::assertSame('https://www.dynamic-mess.com/rss.xml', $data['url']);
 
         $this->assertArrayHasKey('lastFetchedAt', $data);
+    }
+
+    public function testCannotCreateFeedWithNonHttpUrl(): void
+    {
+        $client = static::createClient();
+
+        foreach (['file:///etc/passwd', 'gopher://foo.bar:70/_test', 'not an url'] as $url) {
+            $client->request('POST', '/api/feeds', [
+                'headers' => self::getStandardHeaders(),
+                'json' => ['name' => 'Evil feed', 'url' => $url],
+            ]);
+            $this->assertResponseStatusCodeSame(422);
+        }
     }
 
     public function testCrud(): void
@@ -91,7 +104,7 @@ class FeedTest extends ApiTestCase
 
         $response = $postRequest($feed, $client, self::getStandardHeaders());
         $this->assertResponseStatusCodeSame(201);
-        $this->assertResponseHeaderSame('content-type', 'application/ld+json; charset=utf-8');
+        $this->assertResponseHeaderSame('content-type', self::RESPONSE_CONTENT_TYPE);
 
         $validateGetResponse = function (array $feed, array $responseData) {
             static::assertEquals($feed['name'], $responseData['name']);
@@ -108,7 +121,7 @@ class FeedTest extends ApiTestCase
 
         $response = $client->request('GET', '/api/feeds/'.$feedId, ['headers' => self::getStandardHeaders()]);
         $this->assertResponseIsSuccessful();
-        $this->assertResponseHeaderSame('content-type', 'application/ld+json; charset=utf-8');
+        $this->assertResponseHeaderSame('content-type', self::RESPONSE_CONTENT_TYPE);
         $validateGetResponse($feed, $response->toArray(false));
 
         // Test we can't create the feed again.
@@ -165,7 +178,7 @@ class FeedTest extends ApiTestCase
 
         $response = $client->request('GET', '/api/pages/'.$pageId, ['headers' => self::getStandardHeaders()]);
         $this->assertResponseIsSuccessful();
-        $this->assertResponseHeaderSame('content-type', self::STANDARD_CONTENT_TYPE);
+        $this->assertResponseHeaderSame('content-type', self::RESPONSE_CONTENT_TYPE);
         $pageResponseData = $response->toArray(false);
         static::assertSame('/api/feeds/'.$feedId, $pageResponseData['feed']);
 

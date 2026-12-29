@@ -12,6 +12,8 @@ trait FunctionalTestingToolTrait
 {
     private const string STANDARD_CONTENT_TYPE = 'application/ld+json; charset=utf-8';
     private const string PATCH_CONTENT_TYPE = 'application/merge-patch+json; charset=utf-8';
+    // Since API Platform 4.4, no charset on JSON media types in responses (always UTF-8, RFC 8259).
+    private const string RESPONSE_CONTENT_TYPE = 'application/ld+json';
 
     private const string FAKE_PLAIN_API_TOKEN = 'fake-fake-api-token';
 

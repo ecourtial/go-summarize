@@ -18,6 +18,7 @@
 
 ### Testing your app
 - To launch the app (on a simulator for instance), just run: ``php artisan native:run --watch``
+- You can find the default user credentials in the _AppFixtures.php_ file in the _server/app/src/DataFixtures_ folder.
 
 ## Deploying on your cellphone
 

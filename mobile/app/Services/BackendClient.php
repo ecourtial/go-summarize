@@ -1,16 +1,24 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\SessionExpiredException;
 use App\Models\Page;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Http;
 
 class BackendClient
 {
     private const string PAGE_API_PATH = '/api/pages';
+
+    /** At 5 items per server page: up to 20 pending pages looked at per call. */
+    private const int MAX_PENDING_PAGES_SCANNED = 4;
+
+    /** @var array<string, string> Feed IRI => feed name, cached for the request. */
+    private array $feedNames = [];
 
     public function __construct(
         private readonly string $baseUrl,
@@ -23,13 +31,13 @@ class BackendClient
             ->acceptJson()
             ->withHeaders([
                 'Content-Type' => $patch === true ? 'application/merge-patch+json; charset=utf-8' : 'application/ld+json; charset=utf-8',
-                'Accept'       => 'application/ld+json',
+                'Accept' => 'application/ld+json',
             ]);
     }
 
     private function authedRequest(bool $patch = false): PendingRequest
     {
-        if (!$this->token) {
+        if (! $this->token) {
             throw new \RuntimeException('No token set for authenticated request.');
         }
 
@@ -71,39 +79,74 @@ class BackendClient
         $json = $resp->json();
         $token = $json['token'] ?? null;
 
-        if (!is_string($token) || trim($token) === '') {
+        if (! is_string($token) || trim($token) === '') {
             throw new \RuntimeException('Login succeeded but no token was returned.');
         }
 
         return $token;
     }
 
-    public function getOldestPendingItem(): Page|null
+    /**
+     * Returns up to $limit pending pages, in the order the server returns them,
+     * skipping the ids in $excludeIds (pages already on screen or whose new status
+     * is still being sent: the server still sees them as PENDING).
+     *
+     * The server paginates (5 items per page), so several pages may be read when
+     * many ids are excluded. Pages can shift between two reads (statuses change
+     * meanwhile): results are de-duplicated, and an item skipped that way simply
+     * shows up in a later call.
+     *
+     * @param  list<int>  $excludeIds
+     * @return list<Page>
+     */
+    public function getPendingItems(int $limit, array $excludeIds = []): array
     {
-        $resp = $this->authedRequest()->get(
-            self::PAGE_API_PATH, [
-                'status' => 'PENDING',
-            ]
-        );
+        $excluded = array_fill_keys($excludeIds, true);
+        $pages = [];
 
-        $this->checkForSessionExpired($resp->status());
-        $resp->throw();
+        for ($pageNumber = 1; $pageNumber <= self::MAX_PENDING_PAGES_SCANNED && count($pages) < $limit; $pageNumber++) {
+            $resp = $this->authedRequest()->get(
+                self::PAGE_API_PATH, [
+                    'status' => 'PENDING',
+                    'page' => $pageNumber,
+                ]
+            );
 
-        $json = $resp->json();
-        $data = is_array($json) ? $json : [];
-        $memberKey = 'member';
+            $this->checkForSessionExpired($resp->status());
+            $resp->throw();
 
-        if (
-            [] === $data
-            || false === array_key_exists($memberKey, $data)
-            || false === is_array($data[$memberKey])
-            || 0 === count($data[$memberKey])
-        ) {
-            return null;
+            $json = $resp->json();
+            $data = is_array($json) ? $json : [];
+            $members = $data['member'] ?? [];
+
+            if (is_array($members) === false || $members === []) {
+                break;
+            }
+
+            foreach ($members as $item) {
+                if (count($pages) >= $limit) {
+                    break;
+                }
+
+                if (isset($excluded[$item['id']])) {
+                    continue;
+                }
+
+                $excluded[$item['id']] = true;
+                $pages[] = $this->toPage($item);
+            }
+
+            if (isset($data['view']['next']) === false) {
+                break; // Last page.
+            }
         }
 
-        $item = $data['member'][0]; // @TODO we should either fetch only one item or store the list locally and loop on it.
+        return $pages;
+    }
 
+    /** @param array<string, mixed> $item A page as returned by the API. */
+    private function toPage(array $item): Page
+    {
         return new Page(
             $item['id'],
             $item['url'],
@@ -118,7 +161,7 @@ class BackendClient
     {
         $resp = $this->authedRequest(true)->patch(
             self::PAGE_API_PATH."/$id",
-            ['status' => $status,]
+            ['status' => $status]
         );
 
         $this->checkForSessionExpired($resp->status());
@@ -126,6 +169,12 @@ class BackendClient
     }
 
     private function getFeedName(string $feedUri): string
+    {
+        // Both displayed pages often come from the same feed: fetch its name once.
+        return $this->feedNames[$feedUri] ??= $this->fetchFeedName($feedUri);
+    }
+
+    private function fetchFeedName(string $feedUri): string
     {
         $resp = $this->authedRequest()->get($feedUri);
         $this->checkForSessionExpired($resp->status());
@@ -140,8 +189,8 @@ class BackendClient
 
     private function checkForSessionExpired(int $httpStatusCode): void
     {
-        if (401 === $httpStatusCode) {
-            throw new \RuntimeException('Session expired. Please sign in again.');
+        if ($httpStatusCode === 401) {
+            throw new SessionExpiredException;
         }
     }
 }

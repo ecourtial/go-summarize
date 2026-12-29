@@ -9,17 +9,18 @@ use App\Entity\Page;
 use App\Enum\PageStatus;
 use App\Repository\FeedRepository;
 use App\Repository\PageRepository;
+use App\Service\Http\ExternalContentFetcher;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizerInterface;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class RssIngestService
 {
     private const int MAX_LENGTH = 255;
+    private const int MAX_FEED_SIZE = 5 * 1024 * 1024; // 5 MB.
 
     public function __construct(
-        private readonly HttpClientInterface $httpClient,
+        private readonly ExternalContentFetcher $fetcher,
         private readonly FeedRepository $feedRepository,
         private readonly PageRepository $pageRepository,
         private readonly HtmlSanitizerInterface $sanitizer,
@@ -32,11 +33,11 @@ final class RssIngestService
     public function processFeeds(bool $force = false, ?int $feedId = null): array
     {
         $results = ['urlCreated' => 0, 'urlSkipped' => 0, 'feedInError' => 0];
-        $today = new \DateTime();
+        $fetchedBefore = new \DateTimeImmutable('-'.Feed::MIN_HOURS_BETWEEN_FETCHES.' hours');
         $ignoreAlreadyFetchedFeeds = !(true === $force); // If we force, we don't ignore already fetched feeds!
 
         // Loop on each feed.
-        foreach ($this->feedRepository->findFeedsToFetchForNews($today, $ignoreAlreadyFetchedFeeds, $feedId) as $feed) {
+        foreach ($this->feedRepository->findFeedsToFetchForNews($fetchedBefore, $ignoreAlreadyFetchedFeeds, $feedId) as $feed) {
             try {
                 $now = new \DateTime();
                 $this->logInfoForFeed($feed);
@@ -70,21 +71,18 @@ final class RssIngestService
      */
     private function ingest(Feed $targetFeed, bool $force): array
     {
-        $response = $this->httpClient->request(
-            'GET',
+        // Throws on 4xx/5xx, forbidden URLs (private networks, non-http schemes...) and oversized responses.
+        $xml = $this->fetcher->fetch(
             $targetFeed->url,
             [
-                'headers' => [
-                    'Accept' => 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.1',
-                    'User-Agent' => 'GoSummarize/1.0',
-                ],
-                'timeout' => 5, // According to the doc: "...the maximum total duration of the request, including DNS, connect, TLS, redirects, and reading the response body."
-                'max_duration' => 5,
-                'max_redirects' => 1,
-            ]
-        );
-
-        $xml = $response->getContent(); // throws on 4xx/5xx
+                'Accept' => 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.1',
+                'User-Agent' => 'GoSummarize/1.0',
+            ],
+            maxBytes: self::MAX_FEED_SIZE,
+            maxRedirects: 1,
+            timeout: 5,
+            maxDuration: 5, // The maximum total duration of the request, including DNS, connect, TLS, redirects, and reading the response body.
+        )->content;
 
         // Defensive parsing: avoid warnings, handle invalid XML cleanly.
         $prev = libxml_use_internal_errors(true);

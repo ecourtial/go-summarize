@@ -14,7 +14,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
 #[AsCommand(name: 'app:feed:ingest', description: 'Ingest feeds. Example, with option and optional feed id:  bin/console app:feed:ingest --force 1')]
-#[AsCronTask('0 3 * * *')] // Every day at three AM.
+#[AsCronTask('0 3,11,19 * * *')] // Every 8 hours: 03:00, 11:00 and 19:00. See Feed::MIN_HOURS_BETWEEN_FETCHES.
 final class IngestFeedCommand extends Command
 {
     private const string FEED_ID_PARAM = 'feedId';
@@ -37,9 +37,17 @@ final class IngestFeedCommand extends Command
     {
         $this->feedLogger->info('Starting command to ingest feeds.', []);
 
-        $feedId = $input->getArgument(self::FEED_ID_PARAM);
-        if (!is_int($feedId)) {
-            $feedId = null;
+        // Console arguments are always strings: validate and cast explicitly.
+        $feedIdArgument = $input->getArgument(self::FEED_ID_PARAM);
+        $feedId = null;
+        if (null !== $feedIdArgument) {
+            if (!is_string($feedIdArgument) || !ctype_digit($feedIdArgument)) {
+                $output->writeln('<error>The feed id must be a positive integer.</error>');
+
+                return Command::INVALID;
+            }
+
+            $feedId = (int) $feedIdArgument;
         }
 
         $force = $input->getOption(self::FORCE_OPTION);

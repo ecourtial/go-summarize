@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Models;
@@ -12,6 +13,5 @@ readonly class Page
         public string $title,
         public string $description,
         public \DateTime $publishedAt,
-    ) {
-    }
+    ) {}
 }

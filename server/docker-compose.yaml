@@ -62,6 +62,15 @@ services:
         ports:
             - ${ADMINER_HTTP_PORT:-8080}:8080
 
+    ############################
+    ## Mailhog
+    ############################
+    mailhog:
+        image: mailhog/mailhog:latest
+        container_name: mailhog_go-summarize
+        ports:
+            - ${MAILHOG_HTTP_PORT:-8025}:8025
+            - 1025:1025
 
 ############################
 ## Common settings

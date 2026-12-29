@@ -8,12 +8,12 @@ use Tests\TestCase;
 class ExampleTest extends TestCase
 {
     /**
-     * A basic test example.
+     * The home page always redirects: to the review screen when logged in, to the login form otherwise.
      */
-    public function test_the_application_returns_a_successful_response(): void
+    public function test_the_home_page_redirects(): void
     {
         $response = $this->get('/');
 
-        $response->assertStatus(200);
+        $response->assertRedirect();
     }
 }

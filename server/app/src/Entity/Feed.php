@@ -18,6 +18,7 @@ use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
+use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\HasLifecycleCallbacks]
 #[ORM\Entity(repositoryClass: FeedRepository::class)]
@@ -40,6 +41,12 @@ use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 class Feed
 {
     use DatedResourceTrait;
+
+    /**
+     * Feeds are fetched every 8 hours (see IngestFeedCommand). A feed fetched less than this number of hours ago is
+     * skipped (unless forced): one hour below the interval, so that a slightly late run still fetches it.
+     */
+    public const int MIN_HOURS_BETWEEN_FETCHES = 7;
 
     /** @var ArrayCollection<int, Page> $pages */
     #[ORM\OneToMany(targetEntity: Page::class, mappedBy: 'feed', orphanRemoval: true)]
@@ -66,6 +73,7 @@ class Feed
 
     #[ORM\Column(type: Types::STRING, unique: true, nullable: false)]
     #[ApiProperty(readable: true, writable: true)]
+    #[Assert\Url(protocols: ['http', 'https'], requireTld: true)]
     public string $url;
 
     #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
