@@ -35,6 +35,7 @@ Laravel 12 app packaged as a native iOS app with **NativePHP Mobile 3**. The PHP
 
 - Tapping an action removes the card immediately, pushes `{id, status}` to an in-memory queue and shows a `⏳ N` counter next to the title. The queue sends actions **one at a time** with `fetch` (CSRF via `X-CSRF-TOKEN`); the screen never reloads.
 - Whenever fewer than `MAX_CARDS` cards are shown, `refill()` asks `/review/cards`, excluding ids on screen **and** ids still queued (the backend still has them as PENDING). One refill at a time; a request made meanwhile re-runs it afterwards. Returned cards are re-checked before insertion.
+- **Cards never move**: a triaged card is replaced by an empty `.slot` of the same height, and the next new card takes the first slot. Cards have a constant height (`.label` / `.description` have a fixed 2-line height); keep it that way. Slots stay while other cards are shown or a refill is running; otherwise `updateScreen()` drops them and shows the empty state.
 - A failed action shows a toast at the bottom (auto-dismiss 6 s, tap to dismiss); its id leaves the queue so the page comes back on a later refill. Load failures also toast.
 - The queue lives in page memory: leaving the screen drops unsent actions. Logout asks for confirmation when the queue isn't empty. The empty state's Refresh button calls `refill()` (no reload) and is disabled while loading.
 

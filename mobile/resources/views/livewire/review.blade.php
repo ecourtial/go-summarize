@@ -69,6 +69,9 @@ declare(strict_types=1);
          *
          * If an action fails, a warning is shown at the bottom, and the page is no longer
          * excluded: it will come back on screen with a later refill.
+         *
+         * Cards never move: a removed card leaves an empty slot of the same height, which the
+         * next new card takes over. All cards have the same height (see .card in the CSS).
          */
         const MAX_CARDS = @json($maxCards);
         const CSRF_TOKEN = @json(csrf_token());
@@ -93,6 +96,29 @@ declare(strict_types=1);
             return Array.from(cardsElement.querySelectorAll('.card'));
         }
 
+        function emptySlots() {
+            return Array.from(cardsElement.querySelectorAll('.slot'));
+        }
+
+        // Replaces a card with an empty slot of the same height, so the other cards stay in place.
+        function vacate(card) {
+            const slot = document.createElement('div');
+            slot.className = 'slot';
+            slot.style.height = card.getBoundingClientRect().height + 'px';
+            card.replaceWith(slot);
+        }
+
+        // Puts a new card in the first empty slot, or at the end if there is none.
+        function placeCard(card) {
+            const slot = cardsElement.querySelector('.slot');
+
+            if (slot) {
+                slot.replaceWith(card);
+            } else {
+                cardsElement.appendChild(card);
+            }
+        }
+
         function cardTitle(card) {
             return card.querySelector('.label').textContent.replace('↗', '').trim();
         }
@@ -109,11 +135,11 @@ declare(strict_types=1);
 
             queue.push({id: id, status: button.dataset.status, label: button.dataset.label, title: cardTitle(card)});
             queuedIds.add(id);
-            card.remove();
+            vacate(card);
 
-            updateScreen();
             processQueue();
             refill();
+            updateScreen(); // After refill(): the empty slots are kept while it is loading.
         });
 
         refreshButton.addEventListener('click', function () {
@@ -196,19 +222,20 @@ declare(strict_types=1);
                     const alreadyThere = cardsElement.querySelector('.card[data-page-id="' + CSS.escape(id) + '"]');
 
                     if (displayedCards().length < MAX_CARDS && !queuedIds.has(id) && !alreadyThere) {
-                        cardsElement.appendChild(card);
+                        placeCard(card);
                     }
                 });
             } catch (error) {
                 showToast('⚠️ Could not load more pages: ' + error.message);
             } finally {
                 refilling = false;
-                updateScreen();
 
                 if (refillRequestedMeanwhile) {
                     refillRequestedMeanwhile = false;
                     refill();
                 }
+
+                updateScreen(); // Last, so the empty state does not flash between two refills.
             }
         }
 
@@ -232,7 +259,12 @@ declare(strict_types=1);
         function updateScreen() {
             const hasCards = displayedCards().length > 0;
 
-            emptyStateElement.hidden = hasCards;
+            // No card left and none on the way: the empty slots give way to the empty state.
+            if (!hasCards && !refilling) {
+                emptySlots().forEach((slot) => slot.remove());
+            }
+
+            emptyStateElement.hidden = hasCards || emptySlots().length > 0;
 
             // The Refresh button stays locked while new cards are being loaded.
             refreshButton.disabled = refilling;
@@ -351,7 +383,18 @@ declare(strict_types=1);
             font-size: 14px;
         }
 
-        /* Compact card (~175pt high) so three of them fit on a small iPhone (SE 2/3, 7, 8). */
+        /* Place left by a triaged card until a new one takes it over (height set by the JS). */
+        .slot {
+            box-sizing: border-box;
+            border: 2px dashed #dfe3e8;
+            border-radius: 16px;
+        }
+
+        /*
+         * Compact card (~175pt high) so three of them fit on a small iPhone (SE 2/3, 7, 8).
+         * Always the same height, however short the texts are (.label and .description have a
+         * fixed height), so replacing a card does not move the others.
+         */
         .card {
             background: #fff;
             border-radius: 16px;
@@ -391,6 +434,8 @@ declare(strict_types=1);
             color: #374151;
             text-decoration: none;
             text-transform: uppercase;
+            line-height: 1.25;
+            height: 2.5em; /* 2 lines */
             display: -webkit-box;
             -webkit-line-clamp: 2;
             -webkit-box-orient: vertical;
@@ -401,12 +446,16 @@ declare(strict_types=1);
             font-size: 14px;
             color: #111;
             line-height: 1.4;
+            height: 2.8em; /* 2 lines */
             overflow-wrap: anywhere;
             display: -webkit-box;
             -webkit-line-clamp: 2;
             -webkit-box-orient: vertical;
             overflow: hidden;
         }
+
+        /* Feed HTML (e.g. <p>): its margins would push the text out of the fixed height. */
+        .description * { margin: 0; }
 
         /* Actions row: three equal buttons spanning the card width. */
         .actions {
